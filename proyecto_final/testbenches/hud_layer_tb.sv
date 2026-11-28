@@ -1,6 +1,6 @@
 // Author: Alan (AIF31).
 // hud_layer alone: every pixel of the band against juego/hud.py and font.py, for Points 0-45,
-// Lives 0-3, the play and crown icons, the blinks, Pause and rst.
+// Lives 0-3, the play and crown icons, the blinks (and hide_p1, hide_p2 for drawcon), Pause and rst.
 `timescale 1ns/1ps
 module hud_layer_tb;
     localparam logic [11:0] C_BAND = 12'h000, C_P1 = 12'h0DF, C_P2 = 12'hF80, C_FG = 12'hFFF;
@@ -11,6 +11,7 @@ module hud_layer_tb;
     logic        rst = 1'b0, pause = 1'b0, waiting_start = 1'b0, crashed_p1 = 1'b0, crashed_p2 = 1'b0;
     logic [1:0]  result = 2'd0;
     logic [11:0] hud_color;
+    logic        hide_p1, hide_p2;
     int          pixels = 0, bands = 0;
 
     // The values of the last copy, and hud.py's phase (0 playing, 1 IDLE or READY, 2 CRASH,
@@ -27,7 +28,7 @@ module hud_layer_tb;
         .clk(clk), .rst(rst), .curr_x(curr_x), .curr_y(curr_y), .pause(pause),
         .points_p1(points_p1), .points_p2(points_p2), .lives_p1(lives_p1), .lives_p2(lives_p2),
         .waiting_start(waiting_start), .result(result), .crashed_p1(crashed_p1), .crashed_p2(crashed_p2),
-        .hud_color(hud_color)
+        .hud_color(hud_color), .hide_p1(hide_p1), .hide_p2(hide_p2)
     );
     always #6 clk = ~clk;
 
@@ -68,6 +69,11 @@ module hud_layer_tb;
         return (ticks / 16) % 2 == 0;
     endfunction
 
+    // A crashed Player's digits and Bike blink: hidden in ticks 16-31 of every 32 of the Crash.
+    function automatic bit hidden(int p);
+        return m_phase == 2 && m_crashed[p] && !blink_on(m_ticks);
+    endfunction
+
     // The band pixel (x, y < 64), from juego/hud.py layout() with BORDER_PX 10, GAP 4, 16 x 16
     // icons and the 8 x 16 glyph at scale 2 (16 x 32). P1's group starts at x 24: two digits,
     // 2 GAP, three Lives. P2's is mirrored and ends at x 1256: Lives, 2 GAP, digits. Life k is
@@ -93,7 +99,7 @@ module hud_layer_tb;
         for (int p = 0; p < 2; p++) begin
             for (int d = 0; d < 2; d++) begin
                 int bx = dig_x[p] + d * (16 + 4);
-                if (m_phase == 2 && m_crashed[p] && !blink_on(m_ticks)) continue;
+                if (hidden(p)) continue;
                 if (x >= bx && x < bx + 16 && y >= dig_y && y < dig_y + 32 &&
                     digit_lit(d == 0 ? pts[p] / 10 : pts[p] % 10, (x - bx) / 2, (y - dig_y) / 2))
                     return col[p];
@@ -154,6 +160,8 @@ module hud_layer_tb;
     // the raster arrives from the line before.
     task automatic check_band(string what);
         logic [11:0] want;
+        if ({hide_p2, hide_p1} !== {hidden(1), hidden(0)})
+            fail($sformatf("%s: hide_p2, hide_p1 are %b%b, expected %b%b", what, hide_p2, hide_p1, hidden(1), hidden(0)));
         for (int y = 0; y < 64; y++) begin
             pixel_at(-8, y);
             for (int x = -7; x < 1280; x++) begin
@@ -208,6 +216,11 @@ module hud_layer_tb;
         frames("waiting, paused", 30, 1, 0, 0, '{29});
         pause = 1'b0;
         frames("waiting, resumed", 20, 1, 0, 0, '{13, 14});
+        frames("P1 crashed, before Pause", 20, 0, 0, 1, '{19});
+        pause = 1'b1;
+        frames("P1 crashed, paused", 30, 0, 0, 1, '{29});
+        pause = 1'b0;
+        frames("P1 crashed, resumed", 20, 0, 0, 1, '{0, 11, 12});
         // rst copies the inputs in every cycle and restarts the blink: no frame start needed.
         frames("Match over before rst", 20, 0, 1, 0, '{19});
         {points_p1, points_p2, lives_p1, lives_p2} = {6'd0, 6'd0, 2'd3, 2'd3};
@@ -220,7 +233,7 @@ module hud_layer_tb;
         m_phase = 1;
         m_ticks = 0;
         check_band("after rst: idle at once");
-        $display("ok   Pause holds the blink; rst shows the idle band at once");
+        $display("ok   Pause holds the blinks; rst shows the idle band at once");
 
         $display("ok   %0d bands, %0d pixels", bands, pixels);
         $display("PASS hud_layer_tb");

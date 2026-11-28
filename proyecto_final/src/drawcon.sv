@@ -1,6 +1,6 @@
 // Author: Roman (romanmg00). Changes by Alan (AIF31): Trails read from arena_map's port B (#40),
 // sprite colour 000 drawn as transparent (#39), Trail pulse stripes, Rewards from reward_rom (G4).
-// Colour of each pixel. Priority: walls, HUD, bike 1, bike 2, Rewards, Trails, empty Arena.
+// Colour of each pixel. Priority: border and walls, HUD, bike 1, bike 2, Rewards, Trails, empty Arena.
 module drawcon(
     input              clk,                     // clk_pix
     input logic [10:0] curr_x, curr_y,          // current pixel
@@ -15,7 +15,7 @@ module drawcon(
     output logic [12:0] arena_addr,             // arena_map: {cy, cx} of the pixel 2 ahead
     input  logic [3:0]  arena_code,             // that Cell's code, 2 cycles later
     input  logic [11:0] hud_color,              // hud_layer: colour of (curr_x, curr_y) in the band
-    input  logic        crashed1, crashed2      // seg7_link: the Bike crashed, until the Crash pause ends
+    input  logic        hide_p1, hide_p2        // hud_layer: the crashed Bike's blink is off this frame
 );
     // ===============================================================
     // 1. defining the adress for the memory maps
@@ -94,7 +94,6 @@ module drawcon(
     logic wall;
     logic player1;
     logic player2;
-    logic hide1, hide2;     // from 3.2: the crashed Bike is in the hidden half of its blink
     logic hud;
     // pixels assigned to wall
     assign wall = (curr_x < 11'd16 && (curr_y>=11'd64 && curr_y < 11'd800)) ||                               // left wall, cx 0
@@ -104,11 +103,11 @@ module drawcon(
     // pixels assigned to player 1
     assign player1 = ((curr_x>= (blkpos1_x - 8)) && (curr_y>= (blkpos1_y - 8)) &&                         // box left and top
                    (curr_x < (blkpos1_x + 24)) && (curr_y < (blkpos1_y + 24)) &&                         // box right and bottom
-                   (color1 != 12'h000) && !hide1); 
+                   (color1 != 12'h000) && !hide_p1); 
     // pixels assigned to player 2
     assign player2 = ((curr_x>= (blkpos2_x - 8)) && (curr_y>= (blkpos2_y - 8)) &&   // box left and top
                    (curr_x < (blkpos2_x + 24)) && (curr_y < (blkpos2_y + 24)) &&   // box right and bottom
-                   (color2 != 12'h000) && !hide2); 
+                   (color2 != 12'h000) && !hide_p2); 
     // pixels assigned to hud
     assign hud = (curr_y < 11'd64);
     // 10 px white border around the whole screen (handout), over the HUD too
@@ -118,19 +117,12 @@ module drawcon(
     // 3.2. Frame counter: the grid line's pulse phase is frame_cnt[4:3].    
     // ===============================================================   
     logic [4:0] frame_cnt = 5'b0;
-    // Crashed Bikes blink during the Crash pause: 16 frames shown, 16 hidden (frame_cnt[4]).
-    // The flags are copied with frame_cnt, so a Bike is never hidden in only part of a frame.
-    logic frame_crashed1 = 1'b0, frame_crashed2 = 1'b0;
     always_ff @(posedge clk)
     begin
         if(curr_x == 0 && curr_y == 800) begin
             frame_cnt <= frame_cnt + 1'b1;
-            frame_crashed1 <= crashed1;
-            frame_crashed2 <= crashed2;
         end
     end
-    assign hide1 = frame_crashed1 && frame_cnt[4];
-    assign hide2 = frame_crashed2 && frame_cnt[4];
 
     // Trail pulse stripes: (x + y - 2 frame) mod 64 < 6, worked out for the next pixel.
     logic [5:0] stripe_pos;  // (x + y - 2 frame) mod 64 of the next pixel

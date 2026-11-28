@@ -200,13 +200,7 @@ module game_top_tb;
 
     // frame_cnt advances by one per frame; the first frame after a pixel reset is not compared.
     int prev_frame_cnt = -1;
-    // The crashed flags each frame is drawn with: copied at the frame's start, (0, 800), with
-    // frame_cnt, from the clk_pix copy that seg7_link gives (the Crash pause, both Players).
-    logic [1:0] frame_crashed = 2'b00;
     int blink_frames = 0;           // checked frames that hid a crashed Bike
-    always @(posedge dut.clk_pix)
-        if (dut.curr_x == 11'd0 && dut.curr_y == 11'd800)
-            frame_crashed <= {dut.crashed_p2_pix, dut.crashed_p1_pix};
     always @(posedge vs or posedge dut.rst_pix)
         if (dut.rst_pix !== 1'b0) prev_frame_cnt = -1;
         else begin
@@ -422,7 +416,7 @@ module game_top_tb;
         int x, y;
         logic [47:0] first_draw;   // drawn positions and headings at the first visible pixel
         int          stripe_phase; // this frame's (2 frame_cnt) mod 64
-        bit          hide1, hide2; // this frame hides that crashed Bike (16 frames on, 16 off)
+        bit          hide1, hide2; // this frame hides that crashed Bike: it blinks with its digits
         // A dead raster fails here, not at the bench's overall watchdog.
         fork
             @(posedge vs);
@@ -471,8 +465,8 @@ module game_top_tb;
                     if (x == 0 && y == 0) begin
                         first_draw = {e1x[0], e1y[0], e2x[0], e2y[0], e1h[0], e2h[0]};
                         stripe_phase = (2 * dut.u_drawcon.frame_cnt) % 64;
-                        hide1 = frame_crashed[0] && dut.u_drawcon.frame_cnt[4];
-                        hide2 = frame_crashed[1] && dut.u_drawcon.frame_cnt[4];
+                        hide1 = hud_phase == 2 && hud_crashed[0] && !blink_on(hud_ticks);
+                        hide2 = hud_phase == 2 && hud_crashed[1] && !blink_on(hud_ticks);
                         if (hide1 || hide2) blink_frames++;
                     end else if ({e1x[0], e1y[0], e2x[0], e2y[0], e1h[0], e2h[0]} !== first_draw)
                         fail($sformatf("%s: drawn positions changed inside the frame at (%0d,%0d) (tearing)", what, x, y));
@@ -827,13 +821,25 @@ module game_top_tb;
         check_frame_here("P1 crashed into the top Wall");
         arena_check("P1 crashed into the top Wall");
         expect_hud("P1 crashed: P1 loses a Life, P2 +3", 0, 3, 2, 3);
-        expect_blink_off("Crash pause: P1's digits blink off", 2);
-        // The crashed Bike blinks too: check a whole frame in which P1 is hidden, and one in which it shows.
-        wait (frame_crashed[0] && dut.u_drawcon.frame_cnt[4] && dut.u_drawcon.frame_cnt[3:0] < 4'd12);
-        check_frame_here("Crash pause: P1's Bike blinks off");
+        // The crashed Bike blinks with its digits: hidden in this frame, shown in the next blink-on one.
+        expect_blink_off("Crash pause: P1's digits and Bike blink off", 2);
         if (blink_frames == 0) fail("Crash pause: no checked frame hid the crashed Bike");
-        wait (frame_crashed[0] && !dut.u_drawcon.frame_cnt[4] && dut.u_drawcon.frame_cnt[3:0] < 4'd12);
+        wait (hud_phase == 2 && hud_ticks % 32 < 12);
         check_frame_here("Crash pause: P1's Bike blinks on");
+        // SW0 up in the Crash pause: the blink holds with the Bike hidden.
+        wait (hud_phase == 2 && hud_ticks % 32 == 16);
+        sw[0] = 1'b1;
+        #80ms;                                       // Pause reaches the HUD through seg7_link
+        begin
+            int t0 = hud_ticks;
+            int b0 = blink_frames;
+            #100ms;
+            if (hud_ticks != t0 || hud_phase != 2)
+                fail($sformatf("SW0 up in the Crash pause: the blink moved from frame %0d to %0d", t0, hud_ticks));
+            check_frame_here("SW0 up in the Crash pause: P1's Bike stays hidden");
+            if (blink_frames != b0 + 1) fail("SW0 up in the Crash pause: the crashed Bike was shown");
+        end
+        sw[0] = 1'b0;
     endtask
 
     // One Match to its end, read from the Scoreboard pins. P1's Lives are set to 1, so its
