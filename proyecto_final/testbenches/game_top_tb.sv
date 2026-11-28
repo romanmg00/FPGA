@@ -149,8 +149,14 @@ module game_top_tb;
             hud_ticks   <= (dut.rst_pix || phase != hud_phase) ? 0 : dut.pause_pix ? hud_ticks : hud_ticks + 1;
             hud_phase   <= phase;
         end
-    always @(dut.points_p1, dut.points_p2, dut.lives_p1, dut.lives_p2, dut.u_score_unit.result, dut.u_match_fsm.state)
-        score_changed = $realtime;
+    logic [20:0] score_seen = 21'd0;
+    always @(posedge dut.clk_pix)
+        if ({dut.points_p1, dut.points_p2, dut.lives_p1, dut.lives_p2, dut.u_score_unit.result,
+             dut.u_match_fsm.state} !== score_seen) begin
+            score_seen    <= {dut.points_p1, dut.points_p2, dut.lives_p1, dut.lives_p2, dut.u_score_unit.result,
+                              dut.u_match_fsm.state};
+            score_changed  = $realtime;
+        end
     always @(posedge dut.clk_juego)
         if (dut.crash1 || dut.crash2) last_crash <= {dut.crash2, dut.crash1};
     // Arena model: what arena_map must hold after the last step's writes.
