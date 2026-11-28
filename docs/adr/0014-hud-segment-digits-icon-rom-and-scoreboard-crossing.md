@@ -60,6 +60,8 @@ prototype already rebuilt in HDL and checked on the board on 12 November
   the phase last changed, not during Pause, and hides the play icon, or a
   crashed Player's digits, when bit 4 is set. A frame and a `clk_juego` tick
   differ by 108 `clk_pix` cycles in 1.39 million.
+  Since PR #69 (28 November), `hud_layer` also gives `drawcon` `hide_p1` and
+  `hide_p2`, so a crashed Bike blinks in the same frames as its Player's digits.
 - **Registered colour.** The colour of each pixel is worked out for the next
   pixel (`curr_x + 1`) and registered; what depends only on the line (segment
   rows and icon rows) is registered once per line. The HUD adds no logic
