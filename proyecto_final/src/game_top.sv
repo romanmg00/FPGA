@@ -298,6 +298,7 @@ module game_top #(
     // ===============================================================
     logic [3:0]  draw_r, draw_g, draw_b;        // drawcon -> vga_out
     logic [11:0] hud_color;                     // from hud_layer (section 9)
+    logic        hide_p1, hide_p2;              // from hud_layer (section 9): blink the crashed Bike
 
     drawcon u_drawcon(
         // Inputs
@@ -312,6 +313,8 @@ module game_top #(
         .heading1(draw_heading1),
         .heading2(draw_heading2),
         .hud_color(hud_color),
+        .hide_p1(hide_p1),
+        .hide_p2(hide_p2),
         // Outputs
         .draw_r(draw_r),
         .draw_g(draw_g),
@@ -386,7 +389,7 @@ module game_top #(
         .lives_p1(lives_p1_pix), .lives_p2(lives_p2_pix),
         .waiting_start(waiting_start_pix), .result(result_pix),
         .crashed_p1(crashed_p1_pix), .crashed_p2(crashed_p2_pix),
-        .hud_color(hud_color)
+        .hud_color(hud_color), .hide_p1(hide_p1), .hide_p2(hide_p2)
     );
 
 endmodule

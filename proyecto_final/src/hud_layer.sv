@@ -11,7 +11,8 @@ module hud_layer (
     input  logic        waiting_start,
     input  logic [1:0]  result,                 // 0 Match on, 1 P1 wins, 2 P2 wins, 3 Draw
     input  logic        crashed_p1, crashed_p2,
-    output logic [11:0] hud_color               // colour of (curr_x, curr_y)
+    output logic [11:0] hud_color,              // colour of (curr_x, curr_y)
+    output logic        hide_p1, hide_p2        // the crashed Player's blink is off this frame
 );
 
     // ===============================================================
@@ -68,11 +69,11 @@ module hud_layer (
         end
     end
 
-    // Blinking: the play icon while waiting for Start, a crashed Player's digits.
-    logic show_play, show_digits_p1, show_digits_p2;
-    assign show_play      = frame_wait && !blink[4];
-    assign show_digits_p1 = !(frame_crashed_p1 && blink[4]);
-    assign show_digits_p2 = !(frame_crashed_p2 && blink[4]);
+    // Blinking: the play icon while waiting for Start, a crashed Player's digits and Bike.
+    logic show_play;
+    assign show_play = frame_wait && !blink[4];
+    assign hide_p1   = frame_crashed_p1 && blink[4];
+    assign hide_p2   = frame_crashed_p2 && blink[4];
 
     // ===============================================================
     // 2. Rows of the current line
@@ -163,7 +164,7 @@ module hud_layer (
                              right && row_ce, right && row_bf, mid && row_a};
 
     logic digit_on, life_on, state_on;
-    assign digit_on = digit_row && (digit_dx < 11'd16) && (p2 ? show_digits_p2 : show_digits_p1) &&
+    assign digit_on = digit_row && (digit_dx < 11'd16) && !(p2 ? hide_p2 : hide_p1) &&
                       ((digit_lit & pixel_segments) != 7'd0);
     assign life_on  = icon_row && (life_dx < 11'd16) && (life_full ? life_bits[life_dx[3:0]] : lost_bits[life_dx[3:0]]);
     assign state_on = icon_row && (state_dx < 11'd16) &&

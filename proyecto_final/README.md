@@ -2,13 +2,12 @@
 
 The two-player Tron game for the CS-256 class project, in SystemVerilog for the Nexys A7-100T.
 
-Two Bikes move one Cell per Step on a grid and leave a Trail. A Bike that hits a wall, a Trail or the other Bike loses a Life, and if only one crashed, the other gets the Survival Bonus (+3). Three Rewards (two worth +1, one worth +3) are placed on the Arena, but they are not drawn or taken yet. A Match ends when a Player has no Lives left, or reaches the Points Goal once Rewards can be taken. The eight 7-segment digits show the Points and the Lives, and the Points Goal while waiting for a new Match.
+Two Bikes move one Cell per Step on a grid and leave a Trail. A Bike that hits a wall, a Trail or the other Bike loses a Life, and if only one crashed, the other gets the Survival Bonus (+3). Three Rewards (two worth +1, one worth +3) are placed on the Arena; a Bike that drives onto one takes its Points, and another is placed. A Match ends when a Player has no Lives left or reaches the Points Goal. A crashed Bike blinks during its 2 s Crash pause. The 64 px band at the top shows each Player's Points and Lives and a play or crown icon (the HUD), inside a 10 px white border. The eight 7-segment digits show the Points and the Lives, and the Points Goal while waiting for a new Match.
 
 - **Video:** 1280 × 800 VGA, pixel clock 83.46 MHz (`clk_pix`).
 - **Game:** a ~60 Hz clock (`clk_juego`).
 - **Inputs:** P1 turns with the board buttons. P2 turns with W A S D on a web page ([`web/p2_controller.html`](web/p2_controller.html)) that sends one byte per key over the board's USB-UART ([ADR 0013](../docs/adr/0013-p2-uart-input-one-command-mailbox.md)).
-- **Not yet:** Rewards drawn and taken (G4): Roman's `position_logic` and `drawcon` changes, proposed in [issue #61](https://github.com/romanmg00/FPGA/issues/61). Their placement and scoring ([ADR 0012](../docs/adr/0012-reward-generator-seed-and-placement-schedule.md)) are in.
-- **Board status:** the last build checked on the board is `game_top_hud_26nov.bit`, on 26 November 2026: `main` after #65 and #67 (Trail stripes) with the HUD (PR #68), in [`bitstreams/README.md`](bitstreams/README.md).
+- **Board status:** the last build checked on the board is `game_top_final_29nov.bit`, on 29 November 2026: `hdl/blink-border` (PR #69) with the review fixes, over the HUD (PR #68) and the Rewards (#66). Its image `game_top_final_29nov.bin` is in the board's QSPI flash. See [`bitstreams/README.md`](bitstreams/README.md).
 
 **Where the rules come from:**
 - [Agreed specification of 20 October](../docs/decisions/CS-256%20Tron%20Agreed%20Specification%202026-10-20.md): the rules, locked.
@@ -45,7 +44,7 @@ flowchart LR
         ac[arena_ctrl<br/>Reward placement] -->|ctrl_addr, ctrl_write, ctrl_write_code| am[(arena_map)]
         am -->|arena_code: Trails| dc[drawcon<br/>bike_rom x2]
         dc --> vo[vga_out<br/>counters]
-        hl[hud_layer] -->|hud_color| dc
+        hl[hud_layer] -->|hud_color, hide_p1, hide_p2| dc
         sd[seg7_driver<br/>multidigit, sevenseg]
         ur[sync_2ff, uart_rx,<br/>uart_decode] -->|uart_cmd, rx_valid| ul[uart_link]
     end
@@ -133,8 +132,8 @@ The Scoreboard shows `P2 nn P1 nn` (Points) and `L2 nn L1 nn` (Lives), 3 s each.
 | **Video** | | | | | |
 | `counters.sv` | `hcnt` 0–1679 per line, `vcnt` 0–827 per frame | `clk_pix` | Roman | Roman | `counters_tb` (Roman; not self-checking, not run by the build) |
 | `vga_out.sv` | Sync pulses, blanking, `curr_x`/`curr_y` | `clk_pix` | Roman | Roman | `vga_out_tb` (Roman) |
-| `drawcon.sv` | Colour of each pixel: walls, the HUD band (from `hud_layer`), Bike sprites, Trails, and the synthwave background (sky bands, striped sun, pulsing grid) | `clk_pix` | Roman | Roman; changes by Alan | through `game_top_tb` (Alan) |
-| `hud_layer.sv` | The HUD in the 64 px band: each Player's Points (16 × 32 seven-segment digits) and Lives (diamonds), and a play or crown icon ([ADR 0014](../docs/adr/0014-hud-segment-digits-icon-rom-and-scoreboard-crossing.md), proposed); icons from `sprites/hud_icons.mem` | `clk_pix` | Roman (the contract's `texto_capa`) | Alan, proposed | `hud_layer_tb` (Alan); `game_top_tb` |
+| `drawcon.sv` | Colour of each pixel: the 10 px white border, walls, the HUD band (from `hud_layer`), Bike sprites (a crashed one blinks), Rewards, Trails, and the synthwave background (sky bands, striped sun, pulsing grid) | `clk_pix` | Roman | Roman; changes by Alan | through `game_top_tb` (Alan) |
+| `hud_layer.sv` | The HUD in the 64 px band: each Player's Points (16 × 32 seven-segment digits) and Lives (diamonds), and a play or crown icon ([ADR 0014](../docs/adr/0014-hud-segment-digits-icon-rom-and-scoreboard-crossing.md), accepted); icons from `sprites/hud_icons.mem`; tells `drawcon` when a crashed Bike's blink is off (`hide_p1`, `hide_p2`) | `clk_pix` | Roman (the contract's `texto_capa`) | Alan; accepted by Roman | `hud_layer_tb` (Alan); `game_top_tb` |
 | `bike_glide.sv` | Drawn position of one Bike, sliding from its previous Cell to its current one ([ADR 0010](../docs/adr/0010-bikes-sliding-between-cells.md)) | `clk_juego` | not in §4 | Alan | `bike_glide_tb` (Alan) |
 | `pos_link.sv` | Carries the drawn positions and Headings to `clk_pix` and holds them for a whole frame (X1) | both | Roman (the contract's `pos_link` paragraph; not in §4) | Roman; changes by Alan | `pos_link_tb` (Roman; changes by Alan) |
 | **Movement** | | | | | |
@@ -320,13 +319,14 @@ Built one step (Paso) at a time:
 | X1 | Bike positions to clk_pix once per frame (pos_link) | Roman, #48 |
 | X1 | Bike sprites read 2 px ahead in `drawcon` | Roman, #59 |
 | I2, I3 | P2's keys over UART: `uart_rx`, `uart_decode`, `uart_link` and the web page (ADR 0013) | Alan, #60 |
-| G4 | Rewards: placement in `arena_ctrl`, scoring and the Points Goal ([ADR 0012](../docs/adr/0012-reward-generator-seed-and-placement-schedule.md)); drawing and taking them are Roman's (issue #61) | Alan, #63 |
+| G4 | Rewards: placement in `arena_ctrl`, scoring and the Points Goal ([ADR 0012](../docs/adr/0012-reward-generator-seed-and-placement-schedule.md)) | Alan, #63 |
+| G4 | Rewards drawn from `reward_rom` and taken in `position_logic`; a Goal stops the Round (issue #61) | Roman, #66 |
 | Look | Synthwave background: sky bands, striped sun, pulsing violet grid; sun and sky worked out once per line | Roman, #62; the per-line registers by Alan |
+| H2 | HUD in the 64 px band: Points, Lives, play and crown icons (`hud_layer`, [ADR 0014](../docs/adr/0014-hud-segment-digits-icon-rom-and-scoreboard-crossing.md)) | Alan, #68; accepted by Roman |
+| V3, G3 | 10 px white border; a crashed Bike blinks with its HUD digits | Roman, #69; the blink from `hud_layer` by Alan |
 
 The full step log, in Spanish, is in [`docs/history/proyecto_final-pasos.md`](../docs/history/proyecto_final-pasos.md).
 
 **Still open:**
 - `tick_60hz` in `vga_out` (Paso 3b).
-- The 10 px white border (Paso 4b).
-- Rewards drawn and taken (G4): Roman's `position_logic` and `drawcon`, issue #61.
 - Moving `bike_glide` into `position_logic` (issue #37).

@@ -149,8 +149,14 @@ module game_top_tb;
             hud_ticks   <= (dut.rst_pix || phase != hud_phase) ? 0 : dut.pause_pix ? hud_ticks : hud_ticks + 1;
             hud_phase   <= phase;
         end
-    always @(dut.points_p1, dut.points_p2, dut.lives_p1, dut.lives_p2, dut.u_score_unit.result, dut.u_match_fsm.state)
-        score_changed = $realtime;
+    logic [20:0] score_seen = 21'd0;
+    always @(posedge dut.clk_pix)
+        if ({dut.points_p1, dut.points_p2, dut.lives_p1, dut.lives_p2, dut.u_score_unit.result,
+             dut.u_match_fsm.state} !== score_seen) begin
+            score_seen    <= {dut.points_p1, dut.points_p2, dut.lives_p1, dut.lives_p2, dut.u_score_unit.result,
+                              dut.u_match_fsm.state};
+            score_changed  = $realtime;
+        end
     always @(posedge dut.clk_juego)
         if (dut.crash1 || dut.crash2) last_crash <= {dut.crash2, dut.crash1};
     // Arena model: what arena_map must hold after the last step's writes.
@@ -200,6 +206,7 @@ module game_top_tb;
 
     // frame_cnt advances by one per frame; the first frame after a pixel reset is not compared.
     int prev_frame_cnt = -1;
+    int blink_frames = 0;           // checked frames that hid a crashed Bike
     always @(posedge vs or posedge dut.rst_pix)
         if (dut.rst_pix !== 1'b0) prev_frame_cnt = -1;
         else begin
@@ -358,16 +365,20 @@ module game_top_tb;
     // stripe_phase is the frame's (2 frame_cnt) mod 64.
     function automatic logic [11:0] expected_colour(int x, int y,
             int b1x, int b1y, int s1x, int s1y, int s1h,
-            int b2x, int b2y, int s2x, int s2y, int s2h, logic [3:0] code, logic [11:0] line_col, int stripe_phase);
+            int b2x, int b2y, int s2x, int s2y, int s2h, logic [3:0] code, logic [11:0] line_col, int stripe_phase,
+            bit hide1 = 1'b0, bit hide2 = 1'b0);
         logic [11:0] w;
         logic [20:0] w21;
+        // The handout's 10 px white border, over everything, the HUD band included.
+        if (x < 10 || x >= 1270 || y < 10 || y >= 790) return C_WALL;
         if (y >= 64 && (x < 16 || x >= 1264 || y < 80 || y >= 784)) return C_WALL;
         if (y < 64) return hud_colour(x, y);
-        if (x >= b1x - 8 && x < b1x + 24 && y >= b1y - 8 && y < b1y + 24) begin
+        // A crashed Bike blinks during the Crash pause: hidden in the frames where hideN is set.
+        if (!hide1 && x >= b1x - 8 && x < b1x + 24 && y >= b1y - 8 && y < b1y + 24) begin
             w = sprite_word(x - SPRITE_SHIFT, y, s1x, s1y, s1h);
             if (w != C_CLEAR) return w == C_KEY ? C_P1 : w;
         end
-        if (x >= b2x - 8 && x < b2x + 24 && y >= b2y - 8 && y < b2y + 24) begin
+        if (!hide2 && x >= b2x - 8 && x < b2x + 24 && y >= b2y - 8 && y < b2y + 24) begin
             w = sprite_word(x - SPRITE_SHIFT, y, s2x, s2y, s2h);
             if (w != C_CLEAR) return w == C_KEY ? C_P2 : w;
         end
@@ -411,6 +422,7 @@ module game_top_tb;
         int x, y;
         logic [47:0] first_draw;   // drawn positions and headings at the first visible pixel
         int          stripe_phase; // this frame's (2 frame_cnt) mod 64
+        bit          hide1, hide2; // this frame hides that crashed Bike: it blinks with its digits
         // A dead raster fails here, not at the bench's overall watchdog.
         fork
             @(posedge vs);
@@ -459,6 +471,9 @@ module game_top_tb;
                     if (x == 0 && y == 0) begin
                         first_draw = {e1x[0], e1y[0], e2x[0], e2y[0], e1h[0], e2h[0]};
                         stripe_phase = (2 * dut.u_drawcon.frame_cnt) % 64;
+                        hide1 = hud_phase == 2 && hud_crashed[0] && !blink_on(hud_ticks);
+                        hide2 = hud_phase == 2 && hud_crashed[1] && !blink_on(hud_ticks);
+                        if (hide1 || hide2) blink_frames++;
                     end else if ({e1x[0], e1y[0], e2x[0], e2y[0], e1h[0], e2h[0]} !== first_draw)
                         fail($sformatf("%s: drawn positions changed inside the frame at (%0d,%0d) (tearing)", what, x, y));
                     // The grid line pulses (818, A2C, D2E, A2C, 8 frames each), so its colour is not
@@ -470,10 +485,11 @@ module game_top_tb;
                             want = expected_colour(x, y,
                                 e1x[0], e1y[0], e1x[SPRITE_SHIFT], e1y[SPRITE_SHIFT], e1h[SPRITE_SHIFT],
                                 e2x[0], e2y[0], e2x[SPRITE_SHIFT], e2y[SPRITE_SHIFT], e2h[SPRITE_SHIFT], e_code,
-                                k ? 12'hFFF : 12'h000, stripe_phase);
+                                k ? 12'hFFF : 12'h000, stripe_phase, hide1, hide2);
                         else
                             want = expected_colour(x, y, p1x, p1y, p1x, p1y, P1_H0,
-                                                   p2x, p2y, p2x, p2y, P2_H0, e_code, k ? 12'hFFF : 12'h000, stripe_phase);
+                                                   p2x, p2y, p2x, p2y, P2_H0, e_code, k ? 12'hFFF : 12'h000, stripe_phase,
+                                                   hide1, hide2);
                         if (k == 0) want_alt = want;
                     end
                     if (want != want_alt) begin
@@ -811,7 +827,25 @@ module game_top_tb;
         check_frame_here("P1 crashed into the top Wall");
         arena_check("P1 crashed into the top Wall");
         expect_hud("P1 crashed: P1 loses a Life, P2 +3", 0, 3, 2, 3);
-        expect_blink_off("Crash pause: P1's digits blink off", 2);
+        // The crashed Bike blinks with its digits: hidden in this frame, shown in the next blink-on one.
+        expect_blink_off("Crash pause: P1's digits and Bike blink off", 2);
+        if (blink_frames == 0) fail("Crash pause: no checked frame hid the crashed Bike");
+        wait (hud_phase == 2 && hud_ticks % 32 < 12);
+        check_frame_here("Crash pause: P1's Bike blinks on");
+        // SW0 up in the Crash pause: the blink holds with the Bike hidden.
+        wait (hud_phase == 2 && hud_ticks % 32 == 16);
+        sw[0] = 1'b1;
+        #80ms;                                       // Pause reaches the HUD through seg7_link
+        begin
+            int t0 = hud_ticks;
+            int b0 = blink_frames;
+            #100ms;
+            if (hud_ticks != t0 || hud_phase != 2)
+                fail($sformatf("SW0 up in the Crash pause: the blink moved from frame %0d to %0d", t0, hud_ticks));
+            check_frame_here("SW0 up in the Crash pause: P1's Bike stays hidden");
+            if (blink_frames != b0 + 1) fail("SW0 up in the Crash pause: the crashed Bike was shown");
+        end
+        sw[0] = 1'b0;
     endtask
 
     // One Match to its end, read from the Scoreboard pins. P1's Lives are set to 1, so its

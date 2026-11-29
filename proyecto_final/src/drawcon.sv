@@ -1,6 +1,6 @@
 // Author: Roman (romanmg00). Changes by Alan (AIF31): Trails read from arena_map's port B (#40),
 // sprite colour 000 drawn as transparent (#39), Trail pulse stripes, Rewards from reward_rom (G4).
-// Colour of each pixel. Priority: walls, HUD, bike 1, bike 2, Rewards, Trails, empty Arena.
+// Colour of each pixel. Priority: border and walls, HUD, bike 1, bike 2, Rewards, Trails, empty Arena.
 module drawcon(
     input              clk,                     // clk_pix
     input logic [10:0] curr_x, curr_y,          // current pixel
@@ -14,7 +14,8 @@ module drawcon(
     output logic [3:0] draw_b,
     output logic [12:0] arena_addr,             // arena_map: {cy, cx} of the pixel 2 ahead
     input  logic [3:0]  arena_code,             // that Cell's code, 2 cycles later
-    input  logic [11:0] hud_color               // hud_layer: colour of (curr_x, curr_y) in the band
+    input  logic [11:0] hud_color,              // hud_layer: colour of (curr_x, curr_y) in the band
+    input  logic        hide_p1, hide_p2        // hud_layer: the crashed Bike's blink is off this frame
 );
     // ===============================================================
     // 1. defining the adress for the memory maps
@@ -102,13 +103,16 @@ module drawcon(
     // pixels assigned to player 1
     assign player1 = ((curr_x>= (blkpos1_x - 8)) && (curr_y>= (blkpos1_y - 8)) &&                         // box left and top
                    (curr_x < (blkpos1_x + 24)) && (curr_y < (blkpos1_y + 24)) &&                         // box right and bottom
-                   (color1 != 12'h000)); 
+                   (color1 != 12'h000) && !hide_p1); 
     // pixels assigned to player 2
     assign player2 = ((curr_x>= (blkpos2_x - 8)) && (curr_y>= (blkpos2_y - 8)) &&   // box left and top
                    (curr_x < (blkpos2_x + 24)) && (curr_y < (blkpos2_y + 24)) &&   // box right and bottom
-                   (color2 != 12'h000)); 
+                   (color2 != 12'h000) && !hide_p2); 
     // pixels assigned to hud
-    assign hud = (curr_y < 11'd64);  
+    assign hud = (curr_y < 11'd64);
+    // 10 px white border around the whole screen (handout), over the HUD too
+    logic border;
+    assign border = (curr_x < 11'd10) || (curr_x >= 11'd1270) || (curr_y < 11'd10) || (curr_y >= 11'd790);
     // ===============================================================
     // 3.2. Frame counter: the grid line's pulse phase is frame_cnt[4:3].    
     // ===============================================================   
@@ -173,7 +177,7 @@ module drawcon(
     // 3.4. Drawing pixels  
     // ===============================================================   
     always_comb begin
-        if (wall) begin // walls: white
+        if (wall || border) begin // walls and border: white
             color = 12'hFFF;
         end else if(hud) begin
             color = hud_color;
