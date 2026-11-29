@@ -2,6 +2,27 @@
 
 Aquí va solo el último bitstream probado, para llevarlo a la revisión con el TA y poder repetir las pruebas. Los anteriores se borran de la carpeta, pero su registro se queda abajo y el archivo se recupera del historial de Git. Programar por JTAG no se guarda: con el botón PROG o al apagar la tarjeta, la FPGA carga lo que tenga en su flash. En la tarjeta de Alan eso es la prueba vieja de cuatro cuadrantes, no una falla del diseño.
 
+## `game_top_blink_border_28nov.bit` (todavía sin probar en la tarjeta)
+
+La construcción final del 28 de noviembre: el HUD de #68 más el parpadeo de las motos que chocan durante la pausa de choque y el borde blanco de 10 px (#69). **Todavía no se prueba en la tarjeta**; hasta entonces, el probado sigue siendo `game_top_hud_26nov.bit`, que se queda en la carpeta.
+
+| | |
+|---|---|
+| SHA-256 | `2beedf5371063e956de9e62c657cec804174454835b03e1eacc57430b746d03a` |
+| Fuente | Rama `hdl/blink-border` (PR #69), commit `0e50807` |
+| Herramienta | Vivado 2020.2, 28 de noviembre de 2026, 15:20 (según la cabecera del `.bit`) |
+| Parte | `xc7a100tcsg324-1` |
+
+Los reportes de esta corrida (temporización, CDC, DRC, uso) no están en el repo todavía.
+
+### Prueba en la tarjeta (pendiente)
+
+| Prueba | Esperado |
+|---|---|
+| Arranque | Borde blanco de 10 px en toda la orilla de la pantalla, encima de la franja del HUD; el HUD se ve completo, como en `game_top_hud_26nov.bit` |
+| Un choque | Durante la pausa de 2 s, la moto que chocó parpadea en su última celda válida (unas dos veces); la otra se queda fija |
+| Lo demás | Igual que `game_top_hud_26nov.bit` |
+
 ## `game_top_hud_26nov.bit`
 
 El bitstream para mostrar: `main` después de #65 (`arena_ctrl` con LFSR libre) y #67 (estelas con franjas que se deslizan), con el HUD de la rama `hdl/hud` (PR #68; [ADR 0014](../../docs/adr/0014-hud-segment-digits-icon-rom-and-scoreboard-crossing.md), propuesto) en la franja de 64 px: por jugador, puntos en dos dígitos de 7 segmentos de 16 × 32 px y tres diamantes de vida (huecos al perderse), P2 en espejo; al centro, un "play" que parpadea mientras se espera Start y, al terminar la partida, una corona del color del ganador. Los dígitos del que chocó parpadean en la pausa de choque; SW0 detiene los parpadeos. Los premios están en la arena pero todavía no se ven ni se toman (#66 es borrador). **Este es el probado en la tarjeta.**
