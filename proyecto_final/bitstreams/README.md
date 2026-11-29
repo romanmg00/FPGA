@@ -1,10 +1,44 @@
 # Bitstreams
 
-Aquí va solo el último bitstream probado, para llevarlo a la revisión con el TA y poder repetir las pruebas. Los anteriores se borran de la carpeta, pero su registro se queda abajo y el archivo se recupera del historial de Git. Programar por JTAG no se guarda: con el botón PROG o al apagar la tarjeta, la FPGA carga lo que tenga en su flash. En la tarjeta de Alan eso es la prueba vieja de cuatro cuadrantes, no una falla del diseño.
+Aquí va solo el último bitstream probado, para llevarlo a la revisión con el TA y poder repetir las pruebas, y su imagen `.bin` para la flash. Los anteriores se borran de la carpeta, pero su registro se queda abajo y el archivo se recupera del historial de Git. Programar por JTAG no se guarda: con el botón PROG o al apagar la tarjeta, la FPGA carga lo que tenga en su flash. Desde el 29 de noviembre de 2026, la flash de la tarjeta de Alan tiene `game_top_final_29nov.bin`.
 
-## `game_top_blink_border_28nov.bit` (todavía sin probar en la tarjeta)
+## `game_top_final_29nov.bit` y `game_top_final_29nov.bin`
 
-La construcción final del 28 de noviembre: el HUD de #68 más el parpadeo de las motos que chocan durante la pausa de choque y el borde blanco de 10 px (#69). **Todavía no se prueba en la tarjeta**; hasta entonces, el probado sigue siendo `game_top_hud_26nov.bit`, que se queda en la carpeta.
+El bitstream para mostrar: la rama `hdl/blink-border` (PR #69) con los arreglos de la revisión. Sobre el HUD (#68), el borde blanco de 10 px y el parpadeo de la moto que chocó (#69), la moto ahora parpadea junto con sus dígitos del HUD: `hud_layer` le pasa a `drawcon` `hide_p1` y `hide_p2`, y SW0 detiene los dos. Los premios se ven y se toman (#66). El `.bin` es la misma imagen para la flash QSPI; la tarjeta la carga sola al encenderse. **Este es el probado en la tarjeta.**
+
+| | |
+|---|---|
+| SHA-256 del `.bit` | `00131d889acc04296634e764025eb39dc3212b4ee84daeb3c06a1c1dae4db304` |
+| SHA-256 del `.bin` | `93261f0f21a04b0e7886e02c1effa8a3c646d0686bbc17123218cc8c0ef38c8c` |
+| Fuente | Commit `bb9a135` (HDL y testbenches); `fb35195` solo cambia documentos |
+| Cómo se construye | `vivado -mode batch -source proyecto_final/build_game_top.tcl -tclargs OUT_DIR full`, en el contenedor Ubuntu 24.04 de `alan-desktop` (corrida `run-20261128-211727-a4dRra`). Después, del checkpoint ya ruteado de esa corrida, con `BITSTREAM.CONFIG.SPI_BUSWIDTH 4` y `BITSTREAM.CONFIG.CONFIGRATE 33`: `write_bitstream` y `write_cfgmem -format bin -size 16 -interface SPIx4 -loadbit "up 0x00000000 game_top_final_29nov.bit"` (corrida `run-20261129-143921-WySoAH`). El ruteo es el mismo; solo cambia cómo arranca desde la flash |
+| Flash | `s25fl128sxxxxxx0-spi-x1_x2_x4`, con `program_hw_cfgmem` (borrar, programar y verificar); JP1 en QSPI |
+| Herramienta | Vivado 2025.2, 28 y 29 de noviembre de 2026 |
+| Parte | `xc7a100tcsg324-1` |
+
+### Prueba en la tarjeta
+
+Nexys A7 serial `210292B1820D`, en `alan-desktop`. La flash se programó y se verificó el 29 de noviembre de 2026, y la FPGA arrancó desde ella (`boot_hw_device`, igual que PROG) con DONE en alto. Observó Alan el 29 de noviembre de 2026, con la imagen cargada desde la flash. Todas pasan.
+
+| Prueba | Esperado |
+|---|---|
+| Un choque | Durante la pausa de 2 s, la moto que chocó parpadea al mismo tiempo que sus dígitos del HUD; la otra se queda fija |
+| SW0 arriba en la pausa de choque | Se detienen la moto y los dígitos; siguen juntos al bajarlo |
+| Lo demás | Igual que `game_top_blink_border_28nov.bit`, abajo, que Alan probó ese mismo día |
+
+### Simulación y reportes
+
+Los reportes completos están en `evidencia/FINAL-2026-11-28-*.rpt`; `evidencia/FINAL-2026-11-29-flash-timing_summary.rpt` es la temporización del checkpoint al escribir la imagen de la flash, con los mismos números.
+
+- **Testbenches:** las 37 corridas de `build_game_top.tcl` pasan en XSim (Vivado 2025.2), entre ellas `hud_layer_tb` (con `hide_p1`/`hide_p2` y la pausa con SW0) y los 12 escenarios de `game_top_tb`, que revisan que la moto que chocó se apague y se prenda con sus dígitos y que SW0 la detenga.
+- **Temporización con el diseño ya ruteado:** setup +2.761 ns (WNS), hold +0.093 ns (WHS), ancho de pulso +3.000 ns, 0 extremos fallando. La ruta peor es del contador horizontal al color del HUD (`hcnt_reg[7]` → `u_hud_layer/hud_color_reg[7]`, 8 niveles). `check_timing`: 0 en todo, salvo las 29 salidas sin retardo y las 10 entradas que tienen false path.
+- **DRC:** 0 violaciones. **Metodología:** solo `SYNTH-6` en `u_arena_map/cells_reg`.
+- **Uso:** 1458 LUTs, 903 FFs, 1 RAMB36 y 4 RAMB18; `drawcon` usa 158 LUTs y `hud_layer` 40 LUTs y 74 FFs.
+- **`report_cdc`:** **ninguna fila crítica**. 17 CDC-3 (Info) y 167 CDC-15 (Warning), **todas con `set_max_delay` o false path**; ninguna excepción ignorada. El `set_max_delay` de `seg7_link` cubre sus 26 bits de cada lado.
+
+## `game_top_blink_border_28nov.bit` (anterior)
+
+La construcción final del 28 de noviembre: el HUD de #68 más el parpadeo de las motos que chocan durante la pausa de choque y el borde blanco de 10 px (#69). La moto parpadea con el contador de cuadros de `drawcon`, no con el de sus dígitos, y sigue parpadeando con SW0 arriba; por eso la reemplazó `game_top_final_29nov.bit`.
 
 | | |
 |---|---|
@@ -15,17 +49,19 @@ La construcción final del 28 de noviembre: el HUD de #68 más el parpadeo de la
 
 Los reportes de esta corrida (temporización, CDC, DRC, uso) no están en el repo todavía.
 
-### Prueba en la tarjeta (pendiente)
+### Prueba en la tarjeta
+
+Nexys A7 serial `210292B1820D`, programada por JTAG desde `alan-desktop` (DONE en alto). Observó Alan el 29 de noviembre de 2026. Todas pasan.
 
 | Prueba | Esperado |
 |---|---|
 | Arranque | Borde blanco de 10 px en toda la orilla de la pantalla, encima de la franja del HUD; el HUD se ve completo, como en `game_top_hud_26nov.bit` |
 | Un choque | Durante la pausa de 2 s, la moto que chocó parpadea en su última celda válida (unas dos veces); la otra se queda fija |
-| Lo demás | Igual que `game_top_hud_26nov.bit` |
+| Lo demás | Igual que `game_top_hud_26nov.bit`, y los premios se ven y se toman (#66) |
 
-## `game_top_hud_26nov.bit`
+## `game_top_hud_26nov.bit` (anterior)
 
-El bitstream para mostrar: `main` después de #65 (`arena_ctrl` con LFSR libre) y #67 (estelas con franjas que se deslizan), con el HUD de la rama `hdl/hud` (PR #68; [ADR 0014](../../docs/adr/0014-hud-segment-digits-icon-rom-and-scoreboard-crossing.md), propuesto) en la franja de 64 px: por jugador, puntos en dos dígitos de 7 segmentos de 16 × 32 px y tres diamantes de vida (huecos al perderse), P2 en espejo; al centro, un "play" que parpadea mientras se espera Start y, al terminar la partida, una corona del color del ganador. Los dígitos del que chocó parpadean en la pausa de choque; SW0 detiene los parpadeos. Los premios están en la arena pero todavía no se ven ni se toman (#66 es borrador). **Este es el probado en la tarjeta.**
+El bitstream para mostrar: `main` después de #65 (`arena_ctrl` con LFSR libre) y #67 (estelas con franjas que se deslizan), con el HUD de la rama `hdl/hud` (PR #68; [ADR 0014](../../docs/adr/0014-hud-segment-digits-icon-rom-and-scoreboard-crossing.md), propuesto) en la franja de 64 px: por jugador, puntos en dos dígitos de 7 segmentos de 16 × 32 px y tres diamantes de vida (huecos al perderse), P2 en espejo; al centro, un "play" que parpadea mientras se espera Start y, al terminar la partida, una corona del color del ganador. Los dígitos del que chocó parpadean en la pausa de choque; SW0 detiene los parpadeos. Los premios están en la arena pero todavía no se ven ni se toman (#66 es borrador). Fue el probado en la tarjeta hasta el `game_top_blink_border_28nov.bit`.
 
 | | |
 |---|---|
