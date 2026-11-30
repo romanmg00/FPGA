@@ -99,7 +99,7 @@ No, only the drawing. Turns and Crashes are decided on whole Cells; the drawing 
 
 <details><summary>What does the Match FSM do?</summary>
 
-Eight states: wait for the first Start, set up a new Match, wait for the Arena, play, Crash pause, wait for the next Round, and Match over. Start, a Crash, the end of the Crash pause and the Goal move it between them.
+Eight states: `s_idle` waits for the first Start; `s_new` resets the Points, Lives and Bikes for one tick; `s_go` releases Start for one tick so the Round machine can leave `s_release`; `s_start` waits for the Arena; `s_play` runs the Round; `s_crash` is the 2 s Crash pause; `s_ready` waits for the next Round; `s_match` shows the result. Start, a Crash, the end of the Crash pause and the Goal move it between them.
 </details>
 
 <details><summary>What does the Round FSM do?</summary>
