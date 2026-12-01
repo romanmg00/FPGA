@@ -26,8 +26,9 @@ proc start_bench {name top marker files {xsim_args ""}} {
     set dir $out/tests/$name
     file delete -force $dir
     file mkdir $dir
-    # $readmemh files are opened from the run folder: hud_layer's icons (sprites/hud_icons.mem).
-    file copy $::here/sprites/hud_icons.mem $dir
+    # $readmemh files are opened from the run folder: sun_layer's rows (sprites/sun_rows_roman.mem)
+    # and hud_layer's icons (sprites/hud_icons.mem).
+    file copy $::here/sprites/sun_rows_roman.mem $::here/sprites/hud_icons.mem $dir
     set quoted {}
     foreach file $files {lappend quoted "'$file'"}
     set run "xvlog -sv [join $quoted] && xelab -debug off --timescale 1ns/1ps $top -s $top && xsim $top -runall -log sim.log $xsim_args"
@@ -241,6 +242,9 @@ foreach {key want} {Memory_Type Single_Port_ROM Write_Depth_A 512 Write_Width_A 
 }
 
 read_verilog -sv $design
+# sun_layer's $readmemh("sun_rows_roman.mem"): one 21-bit word {lit, hw, colour} per row of the
+# sun, made by tools/sun_table.py.
+read_mem $here/sprites/sun_rows_roman.mem
 # hud_layer's $readmemh("hud_icons.mem"): 16 x 16 icons, one 16-bit word per row.
 read_mem $here/sprites/hud_icons.mem
 set_property top game_top [current_fileset]
