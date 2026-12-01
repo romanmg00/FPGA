@@ -140,38 +140,20 @@ module drawcon(
     assign sky_level = sky_y >> 7;
 
     
-    // Striped sun (prototype's synthwave look): radius 160, centred on the Arena at (640, 432).
-    // sun_rows.mem has one 21-bit word per row, from y = 272 to y = 592:
-    // {lit, half width [7:0], colour [11:0]}; lit = 0 for a cut row (a stripe).
-    logic [20:0] sun_rom [0:320];
-    initial $readmemh("sun_rows.mem", sun_rom);
+    logic sun;
+    logic [11:0] sun_color;
 
-    logic [10:0] sun_row;    // row inside the sun: curr_y - 272
-    logic [20:0] sun_word;   // that row's word
-    logic        sun_lit;    // 1: the row is drawn, 0: a stripe
-    logic [7:0]  sun_hw;     // half width of the row, in px
-    logic        sun;        // the pixel is inside the sun
-    assign sun_row   = curr_y - 11'd272;
-    assign sun_word  = sun_rom[sun_row[8:0]];
-    assign sun_lit   = sun_word[20];
-    assign sun_hw    = sun_word[19:12];
+    sun_layer sun_layer (.clk(clk), .curr_x(curr_x), .curr_y(curr_y), .sun(sun), .sun_color(sun_color));
 
     // Sky, glow and sun of the row, worked out a cycle ahead.
     logic [11:0] sky_color;  // empty Arena colour of the row
     logic [11:0] glow_color; // grid glow colour of the row
-    logic        sun_on;     // the row is inside the sun and lit
-    logic [10:0] sun_left;   // first sun pixel of the row: 640 - half width
-    logic [10:0] sun_right;  // first pixel past the sun: 640 + half width
-    logic [11:0] sun_color;  // colour of the row
+    
     always_ff @(posedge clk) begin
         sky_color  <= {sky_level, 4'h0, sky_level+1'b1};
         glow_color <= {sky_level+4'd3, 4'h0, sky_level+1'b1+4'd3};
-        sun_on     <= (curr_y >= 11'd272) && (curr_y <= 11'd592) && sun_lit;
-        sun_left   <= 11'd640 - sun_hw;
-        sun_right  <= 11'd640 + sun_hw;
-        sun_color  <= sun_word[11:0];
+
     end
-    assign sun = sun_on && (curr_x >= sun_left) && (curr_x < sun_right);
 
     // ===============================================================
     // 3.4. Drawing pixels  
