@@ -1,4 +1,5 @@
 // Author: Alan (AIF31). Changes by Roman (romanmg00): frames checked through pos_link, no tearing (X1, #48).
+// Changes by Claude for Roman: the sun model follows sun_layer instead of sprites/sun_rows.mem.
 // Rewards (G4, ADR 0012): game_top runs with FIXED_SEED = 1, so every new Match places the
 // Rewards from SEED on the Cells prototipos/tron_fpga/model gives: slot 0 (39,32), slot 1 (10,9),
 // slot 2 (1,12), clear of the paths the older scenarios drive. Each is drawn 16 x 16 from
@@ -65,9 +66,6 @@ module game_top_tb;
     // sprites (tools/png2coe.py), C_KEY is drawn in the Player's colour and C_CLEAR is transparent.
     localparam logic [11:0] C_WALL = 12'hFFF, C_HUD = 12'h000, C_P1 = 12'h0DF,
                             C_P2 = 12'hF80, C_KEY = 12'h0F0, C_CLEAR = 12'h000;
-    // The sun's rows (build_game_top.tcl copies sprites/sun_rows.mem into each bench folder).
-    logic [20:0] sun_rows [0:320];
-    initial $readmemh("sun_rows.mem", sun_rows);
     // The HUD's 16 x 16 icons from juego/font.py ICONS (proyecto_final/prototypes/core_blocks/tools/
     // make_hud_icons.py): word {icon, row}, bit c = column c; icon 0 a Life, 1 a lost Life,
     // 2 play, 3 crown.
@@ -368,7 +366,6 @@ module game_top_tb;
             int b2x, int b2y, int s2x, int s2y, int s2h, logic [3:0] code, logic [11:0] line_col, int stripe_phase,
             bit hide1 = 1'b0, bit hide2 = 1'b0);
         logic [11:0] w;
-        logic [20:0] w21;
         // The handout's 10 px white border, over everything, the HUD band included.
         if (x < 10 || x >= 1270 || y < 10 || y >= 790) return C_WALL;
         if (y >= 64 && (x < 16 || x >= 1264 || y < 80 || y >= 784)) return C_WALL;
@@ -400,12 +397,12 @@ module game_top_tb;
         // always red + 1. The 1 px glow on each side of a line is the sky 3 steps brighter.
         if (x % 32 == 1 || x % 32 == 31 || y % 32 == 1 || y % 32 == 31)
             return {4'((y - 64) / 128 + 3), 4'h0, 4'((y - 64) / 128 + 4)};
-        // Striped sun under the grid: radius 160 centred at (640, 432), one word per row of
-        // sprites/sun_rows.mem from y = 272, {lit, half width, colour}; lit = 0 is a stripe.
-        if (y >= 272 && y <= 592) begin
-            w21 = sun_rows[y - 272];
-            if (w21[20] && x >= 640 - int'(w21[19:12]) && x < 640 + int'(w21[19:12])) return w21[11:0];
-        end
+        // Striped sun under the grid (Roman's sun_layer): (x-640)^2 + (y-432)^2 <= 160^2; in the
+        // bottom half a row is a stripe when dy % 16 < (dy / 16) % 16; colour {F, F - band, band}
+        // with band = (y - 272) / 32.
+        if (y >= 272 && y <= 592 && (x - 640) * (x - 640) + (y - 432) * (y - 432) <= 160 * 160
+            && !(y >= 432 && (y - 432) % 16 < ((y - 432) / 16) % 16))
+            return {4'hF, 4'(15 - (y - 272) / 32), 4'((y - 272) / 32)};
         return {4'((y - 64) / 128), 4'h0, 4'((y - 64) / 128 + 1)};
     endfunction
 

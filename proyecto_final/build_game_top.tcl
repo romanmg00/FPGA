@@ -26,9 +26,9 @@ proc start_bench {name top marker files {xsim_args ""}} {
     set dir $out/tests/$name
     file delete -force $dir
     file mkdir $dir
-    # $readmemh files are opened from the run folder: drawcon's sun table (sprites/sun_rows.mem)
+    # $readmemh files are opened from the run folder: sun_layer's rows (sprites/sun_rows_roman.mem)
     # and hud_layer's icons (sprites/hud_icons.mem).
-    file copy $::here/sprites/sun_rows.mem $::here/sprites/hud_icons.mem $dir
+    file copy $::here/sprites/sun_rows_roman.mem $::here/sprites/hud_icons.mem $dir
     set quoted {}
     foreach file $files {lappend quoted "'$file'"}
     set run "xvlog -sv [join $quoted] && xelab -debug off --timescale 1ns/1ps $top -s $top && xsim $top -runall -log sim.log $xsim_args"
@@ -115,6 +115,7 @@ coe_to_mem $here/sprites/reward_neon.coe $reward_mem 512
 start_bench sync_2ff_tb sync_2ff_tb "PASS sync_2ff_tb" [list $tb/sync_2ff_tb.sv $src/sync_2ff.sv]
 start_bench board_reset_sync_tb board_reset_sync_tb "PASS board_reset_sync_tb" [list $tb/board_reset_sync_tb.sv $src/board_reset_sync.sv]
 start_bench vga_out_tb vga_out_tb "PRUEBAS OK" [list $tb/vga_out_tb.sv $src/vga_out.sv $src/counters.sv]
+start_bench sun_layer_tb sun_layer_tb "PASS sun_layer_tb" [list $tb/sun_layer_tb.sv $src/sun_layer.sv $src/vga_out.sv $src/counters.sv]
 # Los testbenches de Roman imprimen PRUEBAS OK solo si no hubo errores.
 start_bench round_fsm_tb round_fsm_tb "PRUEBAS OK" [list $tb/round_fsm_tb.sv $src/round_fsm.sv]
 start_bench step_counter_tb step_counter_tb "PRUEBAS OK" [list $tb/step_counter_tb.sv $src/step_counter.sv]
@@ -241,8 +242,9 @@ foreach {key want} {Memory_Type Single_Port_ROM Write_Depth_A 512 Write_Width_A 
 }
 
 read_verilog -sv $design
-# drawcon's $readmemh("sun_rows.mem"): the striped sun's rows, one 21-bit word each.
-read_mem $here/sprites/sun_rows.mem
+# sun_layer's $readmemh("sun_rows_roman.mem"): one 21-bit word {lit, hw, colour} per row of the
+# sun, made by tools/sun_table.py.
+read_mem $here/sprites/sun_rows_roman.mem
 # hud_layer's $readmemh("hud_icons.mem"): 16 x 16 icons, one 16-bit word per row.
 read_mem $here/sprites/hud_icons.mem
 set_property top game_top [current_fileset]
